@@ -341,33 +341,26 @@ def parse_report(article: Article, payload: bytes) -> dict:
     daily_yoy = float(daily.group(1)) * (-1 if daily.group(2) == "감소" else 1)
     daily_value = float(daily.group(3))
 
-    table_page = next(
-        (
-            page
-            for page in pages
-            if re.search(r"20\s*대", page)
-            and re.search(r"9\s*대\s*주요\s*지역별", page)
-        ),
-        None,
+    table_pattern = re.compile(
+        r"20\s*대\s*(?:주요\s*)?품목별\s*수출액(?P<products>.*?)"
+        r"9\s*대\s*주요\s*지역별\s*수출액(?P<regions>.*)",
+        re.S,
     )
-    if not table_page:
+    tables = next((match for page in pages if (match := table_pattern.search(page))), None)
+    if not tables:
         raise ExportReportError("20대 품목·9대 지역 표가 있는 페이지를 찾지 못했습니다.")
-    sections = re.split(r"□\s*\(\s*지역\s*\)", table_page, maxsplit=1)
-    if len(sections) != 2:
-        raise ExportReportError("품목·지역 표에서 지역 구분 제목을 찾지 못했습니다.")
-    product_section, region_section = sections
-    products = [row for row in parse_table_groups(product_section, PRODUCT_GROUPS) if row["name"] != "전체"]
-    regions = [row for row in parse_region_table(region_section) if row["name"] != "전체"]
+    product_rows = parse_table_groups(tables.group("products"), PRODUCT_GROUPS)
+    region_rows = parse_region_table(tables.group("regions"))
     monthly_trade = parse_monthly_trade(full_text)
 
     checks = {
         "trade_balance_difference": round(exports - imports - balance, 3),
         "product_total_difference": round(
-            next(row["export_100m_usd"] for row in parse_table_groups(product_section, PRODUCT_GROUPS) if row["name"] == "전체") - exports,
+            next(row["export_100m_usd"] for row in product_rows if row["name"] == "전체") - exports,
             3,
         ),
         "region_total_difference": round(
-            next(row["export_100m_usd"] for row in parse_region_table(region_section) if row["name"] == "전체") - exports,
+            next(row["export_100m_usd"] for row in region_rows if row["name"] == "전체") - exports,
             3,
         ),
     }
@@ -390,8 +383,8 @@ def parse_report(article: Article, payload: bytes) -> dict:
             "daily_average_exports_100m_usd": daily_value,
             "daily_average_exports_yoy_pct": daily_yoy,
         },
-        "products": products,
-        "regions": regions,
+        "products": [row for row in product_rows if row["name"] != "전체"],
+        "regions": [row for row in region_rows if row["name"] != "전체"],
         "monthly_trade": monthly_trade,
         "validation": {
             "status": "warning" if warnings else "valid",

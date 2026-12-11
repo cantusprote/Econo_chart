@@ -1920,6 +1920,7 @@ class EconoUpdaterApp(tk.Tk):
         self.export_report_running = True
         self.download_export_button.configure(state="disabled")
         self.export_stop_button.configure(state="normal")
+        self.export_title_label.configure(text="Export Trend · 산업통상부 월별 수출입 동향")
         self.export_subtitle_label.configure(text="산업통상부에서 최신 게시물과 PDF를 확인하고 있습니다.")
         self._export_message("최신 수출입 동향 자료를 확인하는 중입니다…")
         self._append_log("산업통상부 최신 수출입 동향 다운로드 시작", "info")
@@ -2763,6 +2764,9 @@ class EconoUpdaterApp(tk.Tk):
                     line = str(payload)
                     tag = "error" if line.startswith("FAILED") else "success" if line.startswith(("FOUND", "SAVED")) else "info"
                     self._append_log(line, tag)
+                    if line.startswith("FOUND "):
+                        title = line.removeprefix("FOUND ").rsplit(" (", 1)[0]
+                        self.export_title_label.configure(text=f"Export Trend · {title}")
                     self.export_subtitle_label.configure(text=line)
                 elif kind == "export_done":
                     self.process = None
